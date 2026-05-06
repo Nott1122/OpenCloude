@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenClaude Code Agent</title>
+    <style>
+        :root {
+            --font-mono: 'SF Mono', 'Fira Code', 'Fira Mono', 'Roboto Mono', 'Courier New', monospace;
+            --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+            --accent: #ff7a1a;
+            --accent-2: #ffb15f;
+            --accent-soft: rgba(255, 122, 26, 0.14);
+            --accent-line: rgba(255, 122, 26, 0.40);
+            --radius: 8px;
+            --transition: 0.2s ease;
+        }
+
+        [data-theme='dark'] {
+            color-scheme: dark;
+            --bg-primary: #0d0d0d;
+            --bg-secondary: #1a1a1a;
+            --bg-tertiary: #242424;
+            --bg-hover: #2a2a2a;
+            --text-primary: #e8e8e8;
+            --text-secondary: #a0a0a0;
+            --text-tertiary: #707070;
+            --border: #2a2a2a;
+            --border-light: #1f1f1f;
+            --shadow: rgba(0, 0, 0, 0.4);
+            --shadow-md: rgba(0, 0, 0, 0.6);
+            --user-bubble: #1a1a1a;
+            --ai-bubble: #141414;
+            --code-bg: #0a0a0a;
+            --input-bg: #1a1a1a;
+            --scroll-thumb: #3a3a3a;
+        }
+
+        [data-theme='light'] {
+            color-scheme: light;
+            --bg-primary: #fbfaf7;
+            --bg-secondary: #f5f4f0;
+            --bg-tertiary: #eeeeea;
+            --bg-hover: #e8e7e2;
+            --text-primary: #1a1208;
+            --text-secondary: #4a4238;
+            --text-tertiary: #8a8278;
+            --border: #e0ddd5;
+            --border-light: #eeece5;
+            --shadow: rgba(0, 0, 0, 0.06);
+            --shadow-md: rgba(0, 0, 0, 0.1);
+            --user-bubble: #ffffff;
+            --ai-bubble: #faf9f5;
+            --code-bg: #f5f3ee;
+            --input-bg: #ffffff;
+            --scroll-thumb: #d8c9bc;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; }
+        body {
+            font-family: var(--font-sans);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+            font-size: 15px;
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+            position: relative;
+        }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text-tertiary); }
+
+        .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 9; }
+        .sidebar-overlay.active { display: block; }
+
+        .sidebar {
+            width: 280px; min-width: 280px; height: 100vh;
+            background: var(--bg-secondary); border-right: 1px solid var(--border);
+            display: flex; flex-direction: column;
+            transition: transform var(--transition), opacity var(--transition);
+            z-index: 10; position: relative;
+        }
+        .sidebar.collapsed { transform: translateX(-100%); position: absolute; opacity: 0; pointer-events: none; }
+        .sidebar-header { padding: 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; }
+        .sidebar-logo { width: 32px; height: 32px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; color: #fff; flex-shrink: 0; }
+        .sidebar-title { font-weight: 600; font-size: 16px; color: var(--text-primary); white-space: nowrap; }
+        .sidebar-version { font-size: 11px; color: var(--text-tertiary); margin-left: auto; }
+        .sidebar-actions { padding: 12px; display: flex; gap: 8px; border-bottom: 1px solid var(--border); }
+        .btn-new-chat { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-tertiary); color: var(--text-primary); cursor: pointer; font-size: 13px; font-weight: 500; transition: all var(--transition); white-space: nowrap; }
+        .btn-new-chat:hover { background: var(--bg-hover); border-color: var(--accent-line); }
+        .chat-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+        .chat-list-item { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius); cursor: pointer; transition: all var(--transition); color: var(--text-secondary); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .chat-list-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+        .chat-list-item.active { background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border); }
+        .chat-list-item .chat-icon { width: 20px; height: 20px; flex-shrink: 0; opacity: 0.5; }
+        .chat-list-item .chat-title { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+        .chat-list-item .chat-delete { opacity: 0; width: 20px; height: 20px; flex-shrink: 0; cursor: pointer; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--text-tertiary); transition: all var(--transition); font-size: 14px; }
+        .chat-list-item:hover .chat-delete { opacity: 1; }
+        .chat-list-item .chat-delete:hover { color: #e04040; background: rgba(224, 64, 64, 0.1); }
+        .sidebar-footer { padding: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+        .sidebar-footer button { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--radius); border: none; background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 13px; transition: all var(--transition); width: 100%; text-align: left; }
+        .sidebar-footer button:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+        .main { flex: 1; display: flex; flex-direction: column; height: 100vh; min-width: 0; }
+        .top-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--bg-primary); z-index: 5; }
+        .btn-toggle-sidebar { width: 36px; height: 36px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-secondary); color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px; transition: all var(--transition); flex-shrink: 0; }
+        .btn-toggle-sidebar:hover { background: var(--bg-hover); color: var(--text-primary); }
+        .top-bar-title { font-weight: 600; font-size: 15px; color: var(--text-primary); white-space: nowrap; }
+        .top-bar-spacer { flex: 1; }
+        .btn-theme { width: 36px; height: 36px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-secondary); color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 16px; transition: all var(--transition); }
+        .btn-theme:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+        .messages-container { flex: 1; overflow-y: auto; padding: 24px 0; display: flex; flex-direction: column; align-items: center; }
+        .messages-wrapper { width: 100%; max-width: 768px; padding: 0 24px; display: flex; flex-direction: column; gap: 24px; }
+        .welcome { text-align: center; padding: 60px 24px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+        .welcome-icon { width: 64px; height: 64px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 28px; color: #fff; margin-bottom: 8px; }
+        .welcome h2 { font-weight: 600; font-size: 22px; color: var(--text-primary); }
+        .welcome p { color: var(--text-secondary); font-size: 14px; max-width: 400px; line-height: 1.6; }
+
+        .message { display: flex; gap: 12px; animation: fadeIn 0.3s ease-out; position: relative; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .message.user { flex-direction: row-reverse; }
+        .message-avatar { width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; }
+        .message.user .message-avatar { background: var(--accent-soft); color: var(--accent); }
+        .message.assistant .message-avatar { background: var(--bg-tertiary); color: var(--text-secondary); }
+        .message-content {
+            max-width: 85%; padding: 14px 18px; border-radius: 16px; font-size: 14px; line-height: 1.65;
+            word-wrap: break-word; overflow-wrap: break-word; white-space: pre-wrap;
+        }
+        .message.user .message-content { background: var(--user-bubble); border: 1px solid var(--border); border-bottom-right-radius: 6px; }
+        .message.assistant .message-content { background: var(--ai-bubble); border: 1px solid var(--border); border-bottom-left-radius: 6px; }
+        .message-content p { margin-bottom: 8px; }
+        .message-content p:last-child { margin-bottom: 0; }
+        .message-content pre {
+            background: var(--code-bg); border-radius: 8px; padding: 14px 16px; overflow-x: auto;
+            margin: 10px 0; font-family: var(--font-mono); font-size: 13px; line-height: 1.5;
+            border: 1px solid var(--border); position: relative;
+        }
+        .message-content code { font-family: var(--font-mono); font-size: 13px; background: var(--code-bg); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border-light); }
+        .message-content pre code { background: transparent; padding: 0; border: none; }
+
+        .copy-btn {
+            position: absolute;
+            top: 6px; right: 6px;
+            width: 32px; height: 32px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all var(--transition);
+            z-index: 5;
+            line-height: 1;
+        }
+        .copy-btn:hover {
+            background: var(--accent);
+            color: #fff;
+            border-color: var(--accent);
+            transform: scale(1.05);
+        }
+        .copy-btn.copied {
+            background: #4caf50;
+            color: #fff;
+            border-color: #4caf50;
+        }
+
+        .message-content.streaming { border-left: 2px solid var(--accent); }
+
+        .continue-wrapper {
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            margin-top: 8px;
+        }
+        .continue-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 10px 24px;
+            border-radius: 24px;
+            border: 1px solid var(--accent);
+            background: var(--accent-soft);
+            color: var(--accent);
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all var(--transition);
+            background: rgba(255, 122, 26, 0.1);
+            backdrop-filter: blur(4px);
+        }
+        .continue-btn:hover {
+            background: var(--accent);
+            color: #fff;
+            transform: translateY(-1px);
+        }
+
+        .input-container { padding: 16px 24px; display: flex; justify-content: center; }
+        .input-wrapper { width: 100%; max-width: 768px; display: flex; gap: 8px; background: var(--input-bg); border: 1px solid var(--border); border-radius: 16px; padding: 8px 8px 8px 18px; transition: border-color var(--transition), box-shadow var(--transition); align-items: flex-end; }
+        .input-wrapper:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+        .input-wrapper textarea { flex: 1; border: none; background: transparent; color: var(--text-primary); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; resize: none; outline: none; padding: 6px 0; max-height: 200px; min-height: 24px; }
+        .input-wrapper textarea::placeholder { color: var(--text-tertiary); }
+        .btn-send {
+            width: 40px; height: 40px; border-radius: 12px; border: none; background: var(--accent); color: #fff;
+            cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center;
+            transition: all var(--transition); flex-shrink: 0;
+        }
+        .btn-send:hover { background: #e0680a; transform: scale(1.02); }
+        .btn-send:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+        .btn-send.stop { background: #e04040; }
+        .btn-send.stop:hover { background: #c03030; }
+
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 100; display: flex; align-items: center; justify-content: center; animation: fadeIn 0.2s ease-out; }
+        .modal-overlay.hidden { display: none; }
+        .modal { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 16px; padding: 28px; width: 90%; max-width: 480px; max-height: 85vh; overflow-y: auto; box-shadow: var(--shadow-md); }
+        .modal h3 { font-size: 18px; font-weight: 600; margin-bottom: 20px; color: var(--text-primary); }
+        .modal label { display: block; font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-bottom: 6px; }
+        .modal input, .modal select { width: 100%; padding: 10px 14px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-primary); color: var(--text-primary); font-family: var(--font-sans); font-size: 14px; margin-bottom: 16px; outline: none; transition: border-color var(--transition); }
+        .modal input:focus, .modal select:focus { border-color: var(--accent-line); }
+        .modal-buttons { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; flex-wrap: wrap; }
+        .modal-buttons button { padding: 10px 20px; border-radius: var(--radius); font-family: var(--font-sans); font-size: 14px; font-weight: 500; cursor: pointer; transition: all var(--transition); }
+        .btn-cancel { border: 1px solid var(--border); background: transparent; color: var(--text-secondary); }
+        .btn-cancel:hover { background: var(--bg-hover); color: var(--text-primary); }
+        .btn-save { border: none; background: var(--accent); color: #fff; }
+        .btn-save:hover { background: #e0680a; }
+        .btn-test { border: 1px solid var(--accent); background: transparent; color: var(--accent); }
+        .btn-test:hover { background: var(--accent-soft); }
+        #testResult { font-size: 13px; margin-top: 8px; padding: 8px; border-radius: var(--radius); background: var(--bg-tertiary); color: var(--text-secondary); white-space: pre-wrap; }
+
+        .status-bar { text-align: center; padding: 6px; font-size: 11px; color: var(--text-tertiary); border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: center; gap: 16px; }
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #4caf50; display: inline-block; }
+        .status-dot.offline { background: #9e9e9e; }
+        .status-dot.streaming { background: #ffa500; animation: blink 0.8s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+        @media (max-width: 768px) {
+            .sidebar { position: fixed; left: 0; top: 0; height: 100vh; z-index: 20; box-shadow: 4px 0 20px var(--shadow-md); }
+            .sidebar.collapsed { transform: translateX(-100%); opacity: 0; pointer-events: none; }
+            .messages-wrapper { padding: 0 12px; }
+            .input-wrapper { border-radius: 12px; padding: 6px 6px 6px 14px; }
+            .message-content { max-width: 90%; }
+        }
+    </style>
+</head>
+<body>
+    <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+    <aside class="sidebar collapsed" id="sidebar">
+        <div class="sidebar-header">
+            <div class="sidebar-logo">OC</div>
+            <span class="sidebar-title">OpenClaude</span>
+            <span class="sidebar-version">v2.6</span>
+        </div>
+        <div class="sidebar-actions">
+            <button class="btn-new-chat" onclick="createNewChat()" title="Nova conversa (Ctrl+N)">+ Novo Chat</button>
+        </div>
+        <div class="chat-list" id="chatList"></div>
+        <div class="sidebar-footer">
+            <button onclick="openSettings()">⚙️ Configurações</button>
+            <button onclick="toggleTheme()" id="btnThemeSidebar">🌙 Modo Claro</button>
+        </div>
+    </aside>
+
+    <main class="main">
+        <div class="top-bar">
+            <button class="btn-toggle-sidebar" onclick="toggleSidebar()" title="Alternar barra lateral">☰</button>
+            <span class="top-bar-title">OpenClaude Code Agent</span>
+            <span class="top-bar-spacer"></span>
+            <button class="btn-theme" onclick="toggleTheme()" title="Alternar tema"><span id="themeIcon">🌙</span></button>
+        </div>
+
+        <div class="messages-container" id="messagesContainer">
+            <div class="messages-wrapper" id="messagesWrapper">
+                <div class="welcome" id="welcomeMessage">
+                    <div class="welcome-icon">🛠️</div>
+                    <h2>OpenClaude Code Agent</h2>
+                    <p>Limite de tokens ajustado automaticamente conforme seu saldo e modelo.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="input-container">
+            <div class="input-wrapper" id="inputWrapper">
+                <textarea id="messageInput" rows="1" placeholder="Descreva sua tarefa de código..."
+                    onkeydown="handleInputKeydown(event)" oninput="autoResize(this)"></textarea>
+                <button class="btn-send" id="btnSend" onclick="handleSendOrStop()" title="Enviar (Enter)">↑</button>
+            </div>
+        </div>
+
+        <div class="status-bar">
+            <span><span class="status-dot" id="statusDot"></span> <span id="statusText">Pronto</span></span>
+            <span id="modelBadge">Modelo: não configurado</span>
+        </div>
+    </main>
+
+    <div class="modal-overlay hidden" id="settingsModal">
+        <div class="modal">
+            <h3>⚙️ Configurações da API</h3>
+            <label for="providerSelect">Provedor</label>
+            <select id="providerSelect" onchange="handleProviderChange()">
+                <option value="custom" selected>Custom (OpenAI-compatible)</option>
+                <option value="openai">OpenAI</option>
+                <option value="ollama">Ollama (Local)</option>
+            </select>
+            <label for="apiKeyInput">Chave API</label>
+            <input type="password" id="apiKeyInput" placeholder="Cole sua chave (ex: sk-or-v1-...)">
+            <label for="baseUrlInput">URL Base da API</label>
+            <input type="text" id="baseUrlInput" placeholder="https://openrouter.ai/api/v1">
+            <label for="modelInput">Modelo</label>
+            <input type="text" id="modelInput" placeholder="openai/gpt-4o / deepseek/deepseek-v4-pro">
+            <label for="maxTokensInput">Max Tokens (0 = automático, ou defina um limite)</label>
+            <input type="number" id="maxTokensInput" placeholder="0 = automático" value="0" min="0">
+            <label for="systemPromptInput">System Prompt (opcional)</label>
+            <input type="text" id="systemPromptInput" placeholder="Instruções do sistema...">
+            <div class="modal-buttons">
+                <button class="btn-cancel" onclick="closeSettings()">Cancelar</button>
+                <button class="btn-test" onclick="testConnection()">🔌 Testar Conexão</button>
+                <button class="btn-save" onclick="saveSettings()">Salvar</button>
+            </div>
+            <div id="testResult" style="display: none;"></div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            const STATE_KEY = 'openclaude_web_v8';
+            let state = loadState();
+
+            function defaultState() {
+                return {
+                    chats: [{ id: 'default', title: 'Chat Principal', messages: [], createdAt: Date.now() }],
+                    currentChatId: 'default',
+                    settings: {
+                        provider: 'custom',
+                        apiKey: '',
+                        baseUrl: 'https://openrouter.ai/api/v1',
+                        model: 'openai/gpt-4o',
+                        maxTokens: 0, // 0 = automático
+                        systemPrompt: 'Assistente de código. Códigos completos, sem truncar.',
+                    },
+                    theme: 'dark',
+                    sidebarOpen: window.innerWidth > 768,
+                };
+            }
+
+            function loadState() {
+                try {
+                    const raw = localStorage.getItem(STATE_KEY);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (!parsed.chats || !Array.isArray(parsed.chats)) parsed.chats = defaultState().chats;
+                        if (!parsed.settings) parsed.settings = defaultState().settings;
+                        if (!parsed.currentChatId) parsed.currentChatId = parsed.chats[0]?.id || 'default';
+                        return parsed;
+                    }
+                } catch (e) {}
+                return defaultState();
+            }
+
+            function saveState() {
+                try { localStorage.setItem(STATE_KEY, JSON.stringify(state)); } catch (e) {}
+            }
+
+            function getCurrentChat() {
+                return state.chats.find(c => c.id === state.currentChatId) || state.chats[0];
+            }
+
+            const messagesWrapper = document.getElementById('messagesWrapper');
+            const welcomeMessage = document.getElementById('welcomeMessage');
+            const messageInput = document.getElementById('messageInput');
+            const btnSend = document.getElementById('btnSend');
+            const chatList = document.getElementById('chatList');
+            const messagesContainer = document.getElementById('messagesContainer');
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+            const modelBadge = document.getElementById('modelBadge');
+            const settingsModal = document.getElementById('settingsModal');
+            const sidebar = document.getElementById('sidebar');
+            const sidebarOverlay = document.getElementById('sidebarOverlay');
+            const themeIcon = document.getElementById('themeIcon');
+            const btnThemeSidebar = document.getElementById('btnThemeSidebar');
+            const testResult = document.getElementById('testResult');
+
+            let isLoading = false;
+            let abortController = null;
+
+            // Cache para preços de modelos
+            let modelPriceCache = new Map();
+
+            function init() {
+                applyTheme();
+                renderChatList();
+                renderMessages();
+                updateStatusBadge();
+                updateModelBadge();
+                loadSettingsToForm();
+                if (state.sidebarOpen) {
+                    sidebar.classList.remove('collapsed');
+                    if (window.innerWidth <= 768) sidebarOverlay.classList.add('active');
+                } else {
+                    sidebar.classList.add('collapsed');
+                    sidebarOverlay.classList.remove('active');
+                }
+                setTimeout(() => messageInput.focus(), 300);
+            }
+
+            function applyTheme() {
+                document.documentElement.setAttribute('data-theme', state.theme);
+                const isDark = state.theme === 'dark';
+                themeIcon.textContent = isDark ? '☀️' : '🌙';
+                btnThemeSidebar.textContent = isDark ? '☀️ Modo Claro' : '🌙 Modo Escuro';
+            }
+
+            function updateStatusBadge() {
+                const hasKey = state.settings.apiKey || (state.settings.provider === 'ollama');
+                statusDot.className = 'status-dot' + (hasKey ? '' : ' offline') + (isLoading ? ' streaming' : '');
+                statusText.textContent = isLoading ? 'Gerando...' : (hasKey ? 'Pronto' : 'API não configurada');
+            }
+
+            function updateModelBadge() {
+                const m = state.settings.model || 'não configurado';
+                const p = state.settings.provider || 'custom';
+                modelBadge.textContent = `Modelo: ${m} (${p}) | Tokens: auto`;
+            }
+
+            function renderChatList() {
+                chatList.innerHTML = state.chats.map(chat => {
+                    const isActive = chat.id === state.currentChatId;
+                    return `
+                        <div class="chat-list-item${isActive ? ' active' : ''}" onclick="switchToChat('${chat.id}')">
+                            <span class="chat-icon">💬</span>
+                            <span class="chat-title">${escapeHtml(chat.title || 'Sem título')}</span>
+                            ${state.chats.length > 1 ? `<span class="chat-delete" onclick="event.stopPropagation(); deleteChat('${chat.id}')">×</span>` : ''}
+                        </div>`;
+                }).join('');
+            }
+
+            window.createNewChat = function() {
+                const id = 'chat_' + Date.now();
+                const newChat = { id, title: 'Novo Chat', messages: [], createdAt: Date.now() };
+                state.chats.unshift(newChat);
+                state.currentChatId = id;
+                saveState();
+                renderChatList();
+                renderMessages();
+                messageInput.focus();
+                if (window.innerWidth <= 768) closeSidebar();
+            };
+
+            window.switchToChat = function(chatId) {
+                if (isLoading) return;
+                state.currentChatId = chatId;
+                saveState();
+                renderChatList();
+                renderMessages();
+                messageInput.focus();
+                scrollToBottom();
+                if (window.innerWidth <= 768) closeSidebar();
+            };
+
+            window.deleteChat = function(chatId) {
+                if (isLoading) return;
+                if (state.chats.length <= 1) return;
+                state.chats = state.chats.filter(c => c.id !== chatId);
+                if (state.currentChatId === chatId) state.currentChatId = state.chats[0].id;
+                saveState();
+                renderChatList();
+                renderMessages();
+            };
+
+            function updateChatTitle(chatId, title) {
+                const chat = state.chats.find(c => c.id === chatId);
+                if (chat) {
+                    chat.title = title.substring(0, 60);
+                    saveState();
+                    renderChatList();
+                }
+            }
+
+            function renderMessages() {
+                const chat = getCurrentChat();
+                if (!chat) return;
+                const msgs = chat.messages || [];
+                const existing = messagesWrapper.querySelectorAll('.message');
+                existing.forEach(el => el.remove());
+                if (msgs.length === 0) {
+                    welcomeMessage.style.display = 'flex';
+                } else {
+                    welcomeMessage.style.display = 'none';
+                    msgs.forEach((msg, idx) => {
+                        const msgDiv = createMessageElement(msg, idx);
+                        messagesWrapper.appendChild(msgDiv);
+                        if (msg.role === 'assistant' && msg.interrupted) {
+                            addContinueButton(msgDiv, idx);
+                        }
+                    });
+                }
+                scrollToBottom();
+            }
+
+            function createMessageElement(msg, idx) {
+                const div = document.createElement('div');
+                div.className = `message ${msg.role}`;
+                div.id = `msg-${idx}`;
+                const avatar = document.createElement('div');
+                avatar.className = 'message-avatar';
+                avatar.textContent = msg.role === 'user' ? 'U' : 'OC';
+                const content = document.createElement('div');
+                content.className = 'message-content';
+                content.innerHTML = formatMessageContent(msg.content);
+                addCopyButtons(content);
+                div.appendChild(avatar);
+                div.appendChild(content);
+                return div;
+            }
+
+            function addContinueButton(messageDiv, msgIdx) {
+                const existingWrapper = messageDiv.querySelector('.continue-wrapper');
+                if (existingWrapper) existingWrapper.remove();
+                const wrapper = document.createElement('div');
+                wrapper.className = 'continue-wrapper';
+                const btn = document.createElement('button');
+                btn.className = 'continue-btn';
+                btn.textContent = '▶ Continuar gerando…';
+                btn.onclick = () => continueMessage(msgIdx);
+                wrapper.appendChild(btn);
+                messageDiv.appendChild(wrapper);
+            }
+
+            window.continueMessage = async function(msgIdx) {
+                if (isLoading) return;
+                const chat = getCurrentChat();
+                const msg = chat.messages[msgIdx];
+                if (!msg || msg.role !== 'assistant') return;
+
+                msg.interrupted = false;
+                const msgDiv = document.getElementById(`msg-${msgIdx}`);
+                if (msgDiv) {
+                    const wrapper = msgDiv.querySelector('.continue-wrapper');
+                    if (wrapper) wrapper.remove();
+                }
+                saveState();
+                scrollToBottom();
+
+                isLoading = true;
+                btnSend.textContent = '■';
+                btnSend.classList.add('stop');
+                updateStatusBadge();
+
+                const msgDiv2 = document.getElementById(`msg-${msgIdx}`);
+                if (msgDiv2) {
+                    const c = msgDiv2.querySelector('.message-content');
+                    if (c) c.classList.add('streaming');
+                }
+
+                try {
+                    abortController = new AbortController();
+                    const messages = buildContinuationMessages(msgIdx);
+                    await streamLLM(messages, abortController.signal, msgIdx, true);
+                } catch (error) {
+                    if (error.name === 'AbortError') {
+                        msg.content += '\n\n_[Continuação interrompida]_';
+                    } else {
+                        msg.content += `\n\n**Erro:** ${escapeHtml(error.message)}`;
+                    }
+                    saveState();
+                    renderMessages();
+                } finally {
+                    isLoading = false;
+                    abortController = null;
+                    btnSend.textContent = '↑';
+                    btnSend.classList.remove('stop');
+                    updateStatusBadge();
+                    messageInput.focus();
+                }
+            };
+
+            function buildContinuationMessages(msgIdx) {
+                const chat = getCurrentChat();
+                const systemPrompt = state.settings.systemPrompt || 'Assistente de código.';
+                const messages = [{ role: 'system', content: systemPrompt }];
+                const history = chat.messages.slice(0, msgIdx + 1);
+                messages.push(...history.map(m => ({ role: m.role, content: m.content })));
+                messages.push({ role: 'user', content: 'Por favor, continue exatamente de onde parou. Não repita o código já escrito.' });
+                return messages;
+            }
+
+            function formatMessageContent(text) {
+                if (!text) return '';
+                let html = escapeHtml(text);
+                html = html.replace(/```(\w*)\n?([\s\S]*?)```/g, (match, lang, code) => {
+                    const langLabel = lang || 'code';
+                    return `<pre data-lang="${langLabel}"><code>${code.trim()}</code><button class="copy-btn" onclick="copyCodeBlock(this)" title="Copiar código">📋</button></pre>`;
+                });
+                html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+                html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+                html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+                html = html.replace(/\n/g, '<br>');
+                return html;
+            }
+
+            function addCopyButtons(container) {
+                container.querySelectorAll('pre').forEach(pre => {
+                    if (!pre.querySelector('.copy-btn')) {
+                        const btn = document.createElement('button');
+                        btn.className = 'copy-btn';
+                        btn.textContent = '📋';
+                        btn.title = 'Copiar código';
+                        btn.onclick = (e) => {
+                            e.stopPropagation();
+                            copyCodeBlock(btn);
+                        };
+                        pre.style.position = 'relative';
+                        pre.appendChild(btn);
+                    }
+                });
+            }
+
+            window.copyCodeBlock = function(btn) {
+                const pre = btn.parentElement;
+                const code = pre.querySelector('code')?.textContent || pre.textContent.replace('📋', '').trim();
+                navigator.clipboard.writeText(code).then(() => {
+                    btn.textContent = '✓';
+                    btn.classList.add('copied');
+                    setTimeout(() => {
+                        btn.textContent = '📋';
+                        btn.classList.remove('copied');
+                    }, 1500);
+                }).catch(() => {
+                    btn.textContent = '!';
+                    setTimeout(() => { btn.textContent = '📋'; }, 1500);
+                });
+            };
+
+            function addMessage(role, content) {
+                const chat = getCurrentChat();
+                if (!chat) return;
+                chat.messages.push({ role, content, timestamp: Date.now() });
+                saveState();
+                renderMessages();
+                scrollToBottom();
+                if (role === 'user' && chat.messages.filter(m => m.role === 'user').length === 1) {
+                    updateChatTitle(chat.id, content.substring(0, 60));
+                }
+            }
+
+            function scrollToBottom() {
+                setTimeout(() => { messagesContainer.scrollTop = messagesContainer.scrollHeight; }, 50);
+            }
+
+            window.autoResize = function(textarea) {
+                textarea.style.height = 'auto';
+                textarea.style.height = Math.min(textarea.scrollHeight, 200) + 'px';
+            };
+
+            window.handleInputKeydown = function(event) {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    window.handleSendOrStop();
+                }
+                if (event.key === 'n' && event.ctrlKey) {
+                    event.preventDefault();
+                    window.createNewChat();
+                }
+            };
+
+            window.handleSendOrStop = function() {
+                if (isLoading) {
+                    if (abortController) abortController.abort();
+                } else {
+                    sendMessage();
+                }
+            };
+
+            window.sendMessage = async function() {
+                if (isLoading) return;
+                const text = messageInput.value.trim();
+                if (!text) return;
+                if (!state.settings.apiKey && state.settings.provider !== 'ollama') {
+                    window.openSettings();
+                    return;
+                }
+                messageInput.value = '';
+                messageInput.style.height = 'auto';
+                addMessage('user', text);
+                isLoading = true;
+                btnSend.textContent = '■';
+                btnSend.classList.add('stop');
+                updateStatusBadge();
+                const chat = getCurrentChat();
+                const idx = chat.messages.length;
+                chat.messages.push({ role: 'assistant', content: '', timestamp: Date.now() });
+                saveState();
+                renderMessages();
+                scrollToBottom();
+                const msgDiv = document.getElementById(`msg-${idx}`);
+                if (msgDiv) {
+                    const c = msgDiv.querySelector('.message-content');
+                    if (c) c.classList.add('streaming');
+                }
+                try {
+                    abortController = new AbortController();
+                    const messages = buildMessagesArray();
+                    await streamLLM(messages, abortController.signal, idx, false);
+                } catch (error) {
+                    const chat = getCurrentChat();
+                    if (error.name === 'AbortError') {
+                        chat.messages[idx].content += '\n\n_[Geração interrompida]_';
+                    } else {
+                        chat.messages[idx].content = `**Erro:** ${escapeHtml(error.message)}`;
+                    }
+                    saveState();
+                    renderMessages();
+                } finally {
+                    isLoading = false;
+                    abortController = null;
+                    btnSend.textContent = '↑';
+                    btnSend.classList.remove('stop');
+                    updateStatusBadge();
+                    messageInput.focus();
+                }
+            };
+
+            function buildMessagesArray() {
+                const chat = getCurrentChat();
+                const systemPrompt = state.settings.systemPrompt || 'Assistente de código.';
+                const messages = [{ role: 'system', content: systemPrompt }];
+                const history = chat.messages.slice(0, -1);
+                const recent = history.slice(-8);
+                messages.push(...recent.map(m => ({ role: m.role, content: m.content })));
+                return messages;
+            }
+
+            // Funções para obter créditos e preço do modelo da OpenRouter
+            async function fetchKeyInfo(apiKey) {
+                const res = await fetch('https://openrouter.ai/api/v1/auth/key', {
+                    headers: { 'Authorization': `Bearer ${apiKey}` }
+                });
+                if (!res.ok) throw new Error(`Erro ao consultar chave: ${res.status}`);
+                const json = await res.json();
+                return json.data; // contém limit_remaining, usage, etc.
+            }
+
+            async function fetchModelPrice(modelId) {
+                // Cache de preços para evitar consultas repetidas
+                if (modelPriceCache.has(modelId)) return modelPriceCache.get(modelId);
+                const res = await fetch('https://openrouter.ai/api/v1/models');
+                if (!res.ok) throw new Error(`Erro ao consultar modelos: ${res.status}`);
+                const json = await res.json();
+                const modelInfo = json.data.find(m => m.id === modelId);
+                if (!modelInfo) throw new Error(`Modelo não encontrado: ${modelId}`);
+                // O preço é por 1M tokens; vamos converter para preço por token
+                const outputPrice = parseFloat(modelInfo.pricing?.completion || 0);
+                const inputPrice = parseFloat(modelInfo.pricing?.prompt || 0);
+                // Considera o pior caso: preço de saída
+                const pricePerToken = outputPrice ? (outputPrice / 1_000_000) : 0.000001;
+                modelPriceCache.set(modelId, pricePerToken);
+                return pricePerToken;
+            }
+
+            async function calculateMaxTokens(apiKey, modelId, userMaxTokens) {
+                try {
+                    const [keyInfo, pricePerToken] = await Promise.all([
+                        fetchKeyInfo(apiKey),
+                        fetchModelPrice(modelId)
+                    ]);
+                    const limitRemaining = keyInfo.limit_remaining;
+                    // Se não há limite (null), retorna o valor padrão do usuário
+                    if (limitRemaining === null || limitRemaining === undefined) {
+                        return userMaxTokens || 8000;
+                    }
+                    // Calcula o número máximo de tokens que o crédito restante permite
+                    const affordableTokens = Math.floor(limitRemaining / pricePerToken);
+                    // Aplica o teto definido pelo usuário se existir
+                    const maxTokensFromLimit = Math.min(affordableTokens, userMaxTokens || affordableTokens);
+                    console.log(`Créditos restantes: $${limitRemaining}, preço por token: $${pricePerToken}, tokens possíveis: ${affordableTokens}, máximo efetivo: ${maxTokensFromLimit}`);
+                    return maxTokensFromLimit;
+                } catch (e) {
+                    console.warn('Não foi possível calcular limite automaticamente, usando padrão:', e);
+                    return userMaxTokens || 8000;
+                }
+            }
+
+            async function streamLLM(messages, signal, msgIdx, isContinuation) {
+                const { provider, baseUrl, apiKey, model, maxTokens } = state.settings;
+                let url, headers, body;
+                if (provider === 'ollama') {
+                    url = (baseUrl || 'http://localhost:11434') + '/api/chat';
+                    headers = { 'Content-Type': 'application/json' };
+                    body = { model: model || 'qwen2.5-coder:7b', messages, stream: true, options: { temperature: 0.7 } };
+                } else {
+                    // Para OpenAI / Custom (OpenRouter), calcular max_tokens automaticamente se estiver definido como 0
+                    let effectiveMaxTokens = maxTokens;
+                    if (maxTokens === 0 && apiKey) {
+                        try {
+                            const autoTokens = await calculateMaxTokens(apiKey, model, 0);
+                            if (autoTokens > 0) effectiveMaxTokens = autoTokens;
+                        } catch (e) {}
+                    }
+                    url = (baseUrl || 'https://openrouter.ai/api/v1') + '/chat/completions';
+                    headers = {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${apiKey}`
+                    };
+                    body = {
+                        model: model || 'gpt-4o',
+                        messages,
+                        temperature: 0.7,
+                        stream: true,
+                        max_tokens: effectiveMaxTokens > 0 ? effectiveMaxTokens : undefined
+                    };
+                }
+                console.log('📡 Streaming:', url, 'max_tokens:', body.max_tokens || 'ilimitado');
+                const response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal });
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    let errorMsg = `HTTP ${response.status}`;
+                    try { errorMsg += `: ${JSON.parse(errorText).error?.message || errorText}`; } catch { errorMsg += `: ${errorText.substring(0, 300)}`; }
+                    throw new Error(errorMsg);
+                }
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '', fullContent = isContinuation ? (getCurrentChat().messages[msgIdx].content || '') : '';
+                let finishReason = null;
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop() || '';
+                    for (const line of lines) {
+                        const trimmed = line.trim();
+                        if (!trimmed || !trimmed.startsWith('data:')) continue;
+                        const dataStr = trimmed.slice(5).trim();
+                        if (dataStr === '[DONE]') continue;
+                        try {
+                            const data = JSON.parse(dataStr);
+                            let delta = '';
+                            if (provider === 'ollama') {
+                                delta = data.message?.content || '';
+                                if (data.done) finishReason = data.done_reason || 'stop';
+                            } else {
+                                delta = data.choices?.[0]?.delta?.content || '';
+                                if (data.choices?.[0]?.finish_reason) finishReason = data.choices[0].finish_reason;
+                            }
+                            if (delta) {
+                                fullContent += delta;
+                                const chat = getCurrentChat();
+                                chat.messages[msgIdx].content = fullContent;
+                                const msgDiv = document.getElementById(`msg-${msgIdx}`);
+                                if (msgDiv) {
+                                    const cel = msgDiv.querySelector('.message-content');
+                                    if (cel) { cel.innerHTML = formatMessageContent(fullContent); addCopyButtons(cel); }
+                                }
+                                scrollToBottom();
+                            }
+                        } catch (e) {}
+                    }
+                }
+
+                const msgDiv = document.getElementById(`msg-${msgIdx}`);
+                if (msgDiv) {
+                    const cel = msgDiv.querySelector('.message-content');
+                    if (cel) cel.classList.remove('streaming');
+                }
+
+                if (finishReason === 'length') {
+                    getCurrentChat().messages[msgIdx].interrupted = true;
+                    saveState();
+                    renderMessages();
+                    scrollToBottom();
+                } else {
+                    getCurrentChat().messages[msgIdx].interrupted = false;
+                    saveState();
+                }
+                console.log('✅ Streaming concluído. Finish reason:', finishReason);
+            }
+
+            window.openSettings = function() {
+                loadSettingsToForm();
+                settingsModal.classList.remove('hidden');
+                document.getElementById('apiKeyInput').focus();
+                testResult.style.display = 'none';
+            };
+            window.closeSettings = function() { settingsModal.classList.add('hidden'); };
+
+            function loadSettingsToForm() {
+                document.getElementById('providerSelect').value = state.settings.provider || 'custom';
+                document.getElementById('apiKeyInput').value = state.settings.apiKey || '';
+                document.getElementById('baseUrlInput').value = state.settings.baseUrl || '';
+                document.getElementById('modelInput').value = state.settings.model || '';
+                document.getElementById('maxTokensInput').value = state.settings.maxTokens || 0;
+                document.getElementById('systemPromptInput').value = state.settings.systemPrompt || '';
+                window.handleProviderChange();
+            }
+
+            window.handleProviderChange = function() {
+                const provider = document.getElementById('providerSelect').value;
+                const apiKeyInput = document.getElementById('apiKeyInput');
+                const baseUrlInput = document.getElementById('baseUrlInput');
+                const modelInput = document.getElementById('modelInput');
+                if (provider === 'ollama') {
+                    apiKeyInput.disabled = true;
+                    apiKeyInput.placeholder = 'Não necessário para Ollama local';
+                    if (!baseUrlInput.value) baseUrlInput.value = 'http://localhost:11434';
+                    if (!modelInput.value) modelInput.value = 'qwen2.5-coder:7b';
+                } else {
+                    apiKeyInput.disabled = false;
+                    apiKeyInput.placeholder = 'Cole sua chave API...';
+                    if (provider === 'openai') {
+                        if (!baseUrlInput.value) baseUrlInput.value = 'https://api.openai.com/v1';
+                        if (!modelInput.value) modelInput.value = 'gpt-4o';
+                    } else {
+                        if (!baseUrlInput.value) baseUrlInput.value = 'https://openrouter.ai/api/v1';
+                        if (!modelInput.value) modelInput.value = 'openai/gpt-4o';
+                    }
+                }
+            };
+
+            window.saveSettings = async function() {
+                state.settings.provider = document.getElementById('providerSelect').value;
+                state.settings.apiKey = document.getElementById('apiKeyInput').value.trim();
+                state.settings.baseUrl = document.getElementById('baseUrlInput').value.trim();
+                state.settings.model = document.getElementById('modelInput').value.trim();
+                state.settings.maxTokens = parseInt(document.getElementById('maxTokensInput').value, 10) || 0;
+                state.settings.systemPrompt = document.getElementById('systemPromptInput').value.trim();
+                saveState();
+                updateStatusBadge();
+                updateModelBadge();
+                window.closeSettings();
+            };
+
+            window.testConnection = async function() {
+                const provider = document.getElementById('providerSelect').value;
+                const apiKey = document.getElementById('apiKeyInput').value.trim();
+                const baseUrl = document.getElementById('baseUrlInput').value.trim();
+                const model = document.getElementById('modelInput').value.trim();
+                const maxTokens = parseInt(document.getElementById('maxTokensInput').value, 10) || 10;
+
+                if (provider !== 'ollama' && !apiKey) {
+                    testResult.style.display = 'block';
+                    testResult.textContent = '❌ Informe a chave API.';
+                    return;
+                }
+                testResult.style.display = 'block';
+                testResult.textContent = '⏳ Testando...';
+                try {
+                    const messages = [{ role: 'user', content: 'ok' }];
+                    let url, headers, body;
+                    if (provider === 'ollama') {
+                        url = (baseUrl || 'http://localhost:11434') + '/api/chat';
+                        headers = { 'Content-Type': 'application/json' };
+                        body = { model: model || 'qwen2.5-coder:7b', messages, stream: false, options: { temperature: 0 } };
+                    } else {
+                        url = (baseUrl || 'https://openrouter.ai/api/v1') + '/chat/completions';
+                        headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` };
+                        body = { model: model || 'gpt-4o', messages, max_tokens: Math.min(maxTokens, 10), temperature: 0, stream: false };
+                    }
+                    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+                    if (!res.ok) {
+                        const txt = await res.text();
+                        throw new Error(`HTTP ${res.status}: ${txt.substring(0, 200)}`);
+                    }
+                    const data = await res.json();
+                    testResult.textContent = '✅ Conexão OK! ' + (data.choices?.[0]?.message?.content || data.message?.content || 'OK');
+                } catch (e) {
+                    testResult.textContent = '❌ Falha: ' + e.message;
+                }
+            };
+
+            window.toggleTheme = function() {
+                state.theme = state.theme === 'dark' ? 'light' : 'dark';
+                saveState();
+                applyTheme();
+            };
+
+            window.toggleSidebar = function() {
+                state.sidebarOpen = !state.sidebarOpen;
+                if (state.sidebarOpen) {
+                    sidebar.classList.remove('collapsed');
+                    if (window.innerWidth <= 768) sidebarOverlay.classList.add('active');
+                } else {
+                    sidebar.classList.add('collapsed');
+                    sidebarOverlay.classList.remove('active');
+                }
+                saveState();
+            };
+
+            window.closeSidebar = function() {
+                state.sidebarOpen = false;
+                sidebar.classList.add('collapsed');
+                sidebarOverlay.classList.remove('active');
+                saveState();
+            };
+
+            function escapeHtml(str) {
+                const div = document.createElement('div');
+                div.textContent = str;
+                return div.innerHTML;
+            }
+
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && !settingsModal.classList.contains('hidden')) {
+                    window.closeSettings();
+                }
+                if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+                    e.preventDefault();
+                    window.openSettings();
+                }
+                if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
+                    e.preventDefault();
+                    window.toggleSidebar();
+                }
+            });
+
+            settingsModal.addEventListener('click', function(e) {
+                if (e.target === settingsModal) window.closeSettings();
+            });
+
+            window.addEventListener('resize', function() {
+                if (window.innerWidth > 768 && state.sidebarOpen) {
+                    sidebarOverlay.classList.remove('active');
+                } else if (window.innerWidth <= 768 && state.sidebarOpen) {
+                    sidebarOverlay.classList.add('active');
+                }
+            });
+
+            init();
+        })();
+    </script>
+</body>
+</html>
